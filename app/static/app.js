@@ -67,9 +67,10 @@ let cited = ""; // section highlighted in the Policies view
 let changed = []; // orders that the last action changed
 
 // Strings are added as text, never as HTML, so nothing stored in an order can run in the page.
+// The documents write §1. The page writes "section 1", because not everyone knows the sign.
 function el(tag, props, ...children) {
   const node = Object.assign(document.createElement(tag), props);
-  node.append(...children.filter(Boolean));
+  node.append(...children.filter(Boolean).map((child) => child.replaceAll?.("§", "section ") ?? child));
   return node;
 }
 
@@ -94,7 +95,6 @@ function render(next) {
   state = next;
   traced = state.messages.findLastIndex((message) => message.trace.length);
   if (changed.length) view = "orders";
-  $("#today").textContent = new Date(state.today).toLocaleDateString("en-IN", { dateStyle: "medium" });
   if (replied && chat.inert) $("#open span").textContent = "New reply";
   drawTicket();
   drawMetrics();
@@ -288,7 +288,7 @@ function policiesView() {
   const documents = Map.groupBy(state.sections, (section) => section.cite.split(" §")[0]);
   return [...documents].map(([title, sections]) => el("section", { className: "policy" }, el("h2", {}, title),
     ...sections.map(({ cite, heading, body }) => el("div", { className: cite === cited ? "cited" : "" },
-      el("h3", {}, `§${cite.split("§")[1]} ${heading}`), el("p", {}, body)))));
+      el("h3", {}, `Section ${cite.split("§")[1]}: ${heading}`), el("p", {}, body)))));
 }
 
 // The approval pop-up

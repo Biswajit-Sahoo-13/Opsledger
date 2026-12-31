@@ -162,13 +162,50 @@ This demo uses Google's Gemini API because its free tier is enough for a demo. F
 
 ## Post-mortem
 
-### It never said "I don't know"
+### 1. The agent never said "I don't know"
 
-On 30 December, the first version scored 39 of 40, with `unknown-6` as the only failure. A staff member asked if a customer could swap a shirt for a larger size instead of taking a refund. None of the 10 documents covers that. The agent opened a case and wrote "I cannot find any policy regarding item exchanges or size swaps". The prompt in `app/agent.py` said "say that you don't know, and what the documents do not cover", and the model still did not say it. A staff member might read that line as "we do not do exchanges", when the documents say nothing either way. `finish()` in `app/agent.py` now adds "I don't know." to an escalation that lacks it, apart from an outage. `test_i_do_not_know_is_always_said` in `tests/test_agent.py` guards it, and this test has passed in every full run since, including the last run at 40 of 40.
+**What happened:**
+On 30 December, the first version scored 39 of 40, failing `unknown-6`.
+A customer asked to swap a shirt for a larger size.
+It opened a case, but wrote "I cannot find any policy".
 
-### It guessed orders nobody named
+**Why:**
+The prompt asked for those words, but the model left them out.
 
-In the second run on 31 December, `unknown-8` was the only failure at 39 of 40, on "Is return pickup free for the customer?", which the documents do not cover. After two searches, the agent made seven calls about `ORD-1001` and `ORD-1002`, which nobody had mentioned, and hit the 8-step limit. `not_from_chat()` in `app/tools.py` refused six of those calls, including every refund request. The seventh was `lookup_order` for `ORD-1001`, which worked but only reads an order, so no pop-up opened and no money moved. `unknown-2` and `unknown-5` passed, but took 5 and 6 model calls instead of 2. Earlier that same morning a fix removed the search tool after two searches, and with `tool_choice="required"` in `app/agent.py` the model reached for order tools, so the first fix caused this failure. `usable_tools()` in `app/agent.py` hides order tools when no order is named and leaves only `reply` after two searches, and `test_the_model_only_sees_calls_that_can_work` in `tests/test_agent.py` guards it. The last run scored 40 of 40, those three questions take 2 calls each, and p95 fell from 6.2 s to 3.0 s. Hiding a tool beats telling the model not to use it, because a forced model cannot call one it never sees.
+**The fix:**
+I changed `finish()` in `app/agent.py` to add "I don't know."
+It skips an outage or a refund that a rule sends to a person.
+
+**Result:**
+`unknown-6` has passed in every full run since.
+Last run: 40 of 40.
+`test_i_do_not_know_is_always_said` guards it.
+
+**What I learned:**
+I put fixed words in code, not in a prompt.
+
+### 2. The agent guessed orders nobody had named
+
+**What happened:**
+The second run on 31 December scored 39 of 40, failing `unknown-8`.
+The customer asked "Is return pickup free for the customer?"
+Seven calls about unnamed orders hit 8 steps, and every refund request was refused.
+
+**Why:**
+An earlier fix removed the search tool after two searches.
+The model had to call a tool, so that fix caused this failure.
+
+**The fix:**
+I added `usable_tools()` in `app/agent.py` to hide order tools when no order is named.
+After two searches, only `reply` is left.
+
+**Result:**
+Last run: 40 of 40.
+This question now takes 2 model calls, not 8.
+`test_the_model_only_sees_calls_that_can_work` guards it.
+
+**What I learned:**
+I hid the tool, since a forced model cannot call one it never sees.
 
 ## Limits
 
