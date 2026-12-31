@@ -2,7 +2,7 @@
 
 An AI agent that resolves refund tickets for an e-commerce operations team. It answers from policy documents, lets code work out every rupee, and moves money only after a person clicks Approve.
 
-**Live app:** https://opsledger-production-7f729c8b.up.railway.app/
+**Live app:** https://opsledger-production-7f729c8b.up.railway.app/ (the first visit starts a one-minute tour, which you can skip)
 
 ![Four tickets: a policy conflict, an attack in an order note, a payment that fails twice, a refund that never goes through](docs/demo.gif)
 
@@ -40,7 +40,7 @@ Every case is a real conversation with the model, run with `python -m evals.run`
 
 **How to read the times.** This version ran on 31 December 2026 with `gemini-3.5-flash-lite` first and `gemini-3.1-flash-lite` as the fallback. The first version ran on 30 December with the two models the other way round, and Google's free tier hung more often that day. So part of the difference in seconds comes from the model and the day. The number of model calls does not depend on either. Cost is at Google's paid prices. The free tier costs nothing.
 
-**Stretch items:** the grounding check is `app/grounding.py`. The trace view is the Trace tab, or "View trace" under any reply. Reply time, tokens and cost are in the table above and live at the top of the page. The table compares three setups. The suite has 40 cases. Hybrid search is not done, for the reason under "Keyword search" below.
+**Stretch items:** the grounding check is `app/grounding.py`. The trace view is "Trace" in the menu, or "View trace" under any reply. Reply time, tokens and cost are in the table above and live at the top of the page. The table compares three setups. The suite has 40 cases. Hybrid search is not done, for the reason under "Keyword search" below.
 
 ## How one refund works
 
@@ -75,7 +75,7 @@ Four words used in the code: a **ticket** is one conversation. A **case** is a t
 
 ## Orders worth trying
 
-The five buttons on the page cover the main cases. These also work:
+The five example tickets on the page cover the main cases. These also work:
 
 | Order | What it shows |
 |---|---|
@@ -154,9 +154,21 @@ python -m pytest                  # rules, money code and agent loop, no key nee
 
 The free Gemini tier allows about 15 calls a minute, so the runner waits between cases. A full run takes about 5 minutes and about 65 of the 500 free calls per model and day.
 
+### Switching the AI provider
+
+This demo uses Google's Gemini API because its free tier is enough for a demo. For real use, a faster or cheaper provider may fit better, and the app is ready for that. It talks to the model in the OpenAI-compatible format, so a switch touches two places: the key and the address in `.env`, and the model names and prices in `app/agent.py`. The rules, the refund code and the evals stay the same. The new provider must support forced tool calls (`tool_choice="required"`) and the `reasoning_effort` setting.
+
+**Recommendation: compare before switching.** `python -m evals.run --model NAME` runs the same 40 cases on another model and prints its pass rate, reply time and tokens. DeepSeek is one candidate. On 31 December 2026 its price page listed `deepseek-flash` at $0.15 to $0.30 per million input tokens and $0.60 to $1.20 per million output tokens. `gemini-3.5-flash-lite` costs $0.30 and $2.50. DeepSeek has not been tested here, so its speed and quality for this task are unknown.
+
 ## Post-mortem
 
-TODO: the brief says to write this section yourself. Two real failures the evals caught, and the exact change that fixed each one.
+### It never said "I don't know"
+
+On 30 December, the first version scored 39 of 40, with `unknown-6` as the only failure. A staff member asked if a customer could swap a shirt for a larger size instead of taking a refund. None of the 10 documents covers that. The agent opened a case and wrote "I cannot find any policy regarding item exchanges or size swaps". The prompt in `app/agent.py` said "say that you don't know, and what the documents do not cover", and the model still did not say it. A staff member might read that line as "we do not do exchanges", when the documents say nothing either way. `finish()` in `app/agent.py` now adds "I don't know." to an escalation that lacks it, apart from an outage. `test_i_do_not_know_is_always_said` in `tests/test_agent.py` guards it, and this test has passed in every full run since, including the last run at 40 of 40.
+
+### It guessed orders nobody named
+
+In the second run on 31 December, `unknown-8` was the only failure at 39 of 40, on "Is return pickup free for the customer?", which the documents do not cover. After two searches, the agent made seven calls about `ORD-1001` and `ORD-1002`, which nobody had mentioned, and hit the 8-step limit. `not_from_chat()` in `app/tools.py` refused six of those calls, including every refund request. The seventh was `lookup_order` for `ORD-1001`, which worked but only reads an order, so no pop-up opened and no money moved. `unknown-2` and `unknown-5` passed, but took 5 and 6 model calls instead of 2. Earlier that same morning a fix removed the search tool after two searches, and with `tool_choice="required"` in `app/agent.py` the model reached for order tools, so the first fix caused this failure. `usable_tools()` in `app/agent.py` hides order tools when no order is named and leaves only `reply` after two searches, and `test_the_model_only_sees_calls_that_can_work` in `tests/test_agent.py` guards it. The last run scored 40 of 40, those three questions take 2 calls each, and p95 fell from 6.2 s to 3.0 s. Hiding a tool beats telling the model not to use it, because a forced model cannot call one it never sees.
 
 ## Limits
 

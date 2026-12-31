@@ -11,44 +11,53 @@
 </head>
 <body>
   <header>
-    <img src="logo.svg" alt="" width="24" height="24">
-    <h1>OpsLedger</h1>
-    <p>Refund desk, demo date <time id="today"></time></p>
-    <label><input type="checkbox" role="switch" id="chaos"> Chaos Mode</label>
-    <button id="restart">Start over</button>
+    <div class="brand"><img src="logo.svg" alt="" width="28" height="28"><h1>OpsLedger</h1></div>
+    <nav aria-label="Views">
+      <button value="orders"><svg aria-hidden="true"><use href="icons.svg#orders"/></svg>Orders <span></span></button>
+      <button value="cases"><svg aria-hidden="true"><use href="icons.svg#cases"/></svg>Cases <span></span></button>
+      <button value="trace"><svg aria-hidden="true"><use href="icons.svg#trace"/></svg>Trace</button>
+      <button value="policies"><svg aria-hidden="true"><use href="icons.svg#policies"/></svg>Policies</button>
+    </nav>
+    <div class="more">
+      <button id="help"><svg aria-hidden="true"><use href="icons.svg#help"/></svg>Take the tour</button>
+      <button id="restart"><svg aria-hidden="true"><use href="icons.svg#restart"/></svg>Start over</button>
+      <p>Demo date <time id="today"></time></p>
+    </div>
   </header>
-  <p id="banner" role="status" hidden><strong>Backend failures are on.</strong> Payments return a 503 twice for ORD-5030 and always time out for ORD-5040. Every approval is sent three times at once.</p>
 
   <main>
-    <section id="ticket" aria-labelledby="ticket-title">
-      <div class="intro">
-        <h2 id="ticket-title">Ticket</h2>
-        <p>Answers come from 10 policy documents. Every refund waits for your approval.</p>
+    <div id="bar">
+      <div><h2 id="title"></h2><p id="about"></p></div>
+      <input type="search" id="search" aria-label="Search orders" placeholder="Search order, customer, item or status">
+      <label><input type="checkbox" role="switch" id="chaos"> Chaos Mode</label>
+    </div>
+    <p id="banner" role="status" hidden><strong>Backend failures are on.</strong> Payments return a 503 twice for ORD-5030 and always time out for ORD-5040. Every approval is sent three times at once.</p>
+    <dl id="metrics"></dl>
+    <section id="scenarios" aria-label="Example tickets"></section>
+    <div id="view" tabindex="0" role="region" aria-label="Current view"></div>
+  </main>
+
+  <aside id="chat" aria-label="Ticket chat" inert>
+    <div>
+      <div class="chat-head">
+        <div><h2>Ticket</h2><p>Every refund waits for your approval.</p></div>
+        <button id="close" aria-label="Close the chat"><svg aria-hidden="true"><use href="icons.svg#close"/></svg></button>
       </div>
       <div id="messages" role="log" aria-label="Conversation"></div>
+      <div id="hint">
+        <h3>What does the customer need?</h3>
+        <p>Write the order ID and the reason, like "ORD-1002, the customer changed their mind". You can also ask about a policy.</p>
+      </div>
       <div id="examples" role="group" aria-label="Example tickets"></div>
       <form>
         <textarea id="text" rows="2" maxlength="2000" required aria-label="Your message" placeholder="Ask about a policy or an order"></textarea>
-        <button class="primary">Send</button>
+        <button class="primary" aria-label="Send"><svg aria-hidden="true"><use href="icons.svg#send"/></svg></button>
       </form>
-    </section>
+    </div>
+  </aside>
+  <button id="open" class="primary" aria-controls="chat" aria-expanded="false"><svg aria-hidden="true"><use href="icons.svg#chat"/></svg><span>Ask OpsLedger</span></button>
 
-    <section aria-label="Workspace">
-      <dl id="metrics"></dl>
-      <div id="toolbar">
-        <nav aria-label="Workspace views">
-          <button value="orders">Orders</button>
-          <button value="cases">Cases</button>
-          <button value="trace">Trace</button>
-          <button value="policies">Policies</button>
-        </nav>
-        <input type="search" id="search" aria-label="Search orders" placeholder="Search order, customer, item or status">
-      </div>
-      <div id="view" tabindex="0" role="region" aria-label="Current view"></div>
-    </section>
-  </main>
-
-  <dialog aria-labelledby="approval-title">
+  <dialog id="approval" aria-labelledby="approval-title">
     <h2 id="approval-title"></h2>
     <p id="approval-order"></p>
     <dl id="approval-sum"></dl>
@@ -60,6 +69,20 @@
     <div class="buttons">
       <button value="no">Don't refund</button>
       <button value="yes" class="primary"></button>
+    </div>
+  </dialog>
+
+  <dialog id="tour" aria-labelledby="tour-title">
+    <div class="spot"></div>
+    <div class="card" aria-live="polite">
+      <p id="tour-count"></p>
+      <h2 id="tour-title"></h2>
+      <p id="tour-text"></p>
+      <div class="buttons">
+        <button value="skip" class="link">Skip</button>
+        <button value="back">Back</button>
+        <button value="next" class="primary" autofocus></button>
+      </div>
     </div>
   </dialog>
 </body>
