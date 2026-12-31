@@ -45,7 +45,8 @@ CREATE TABLE actions (
   amount INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'running', 'done', 'undone', 'rejected', 'expired')),
-  shipment_was TEXT
+  shipment_was TEXT,
+  repeats INTEGER NOT NULL DEFAULT 0 -- extra clicks that arrived while the refund was running
 );
 
 CREATE TABLE escalations (id INTEGER PRIMARY KEY, ticket TEXT, summary TEXT NOT NULL);

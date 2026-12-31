@@ -120,3 +120,23 @@ def test_cancel_changes_nothing(db):
     refunds.reject(db, action_id)
     refunds.approve(db, action_id)
     assert count(db, "refunds") == before
+
+
+def test_extra_clicks_are_counted_and_change_nothing(db, path):
+    action_id, before = open_action(db, "ORD-5030"), count(db, "refunds")
+    real_pay = refunds.pay
+
+    def pay_while_the_person_clicks_again(db, action, chaos, attempt):
+        with connect(path) as other_tab:
+            refunds.approve(other_tab, action_id)
+        real_pay(db, action, chaos, attempt)
+
+    refunds.pay = pay_while_the_person_clicks_again
+    try:
+        refunds.approve(db, action_id)
+    finally:
+        refunds.pay = real_pay
+    assert count(db, "refunds") == before + 1
+    assert db.execute("SELECT content FROM messages").fetchone()["content"] == (
+        "Refunded ₹3,499.00 for ORD-5030. 1 extra click changed nothing.")
+

@@ -163,6 +163,10 @@ def decide(order: Order, reason: Reason, today: date = TODAY) -> Decision:
         parts.append(f"minus the {rupees(fee)} restocking fee")
     if shipping:
         parts.append(f"{'plus ' if goods else ''}the {rupees(shipping)} shipping fee")
-    return Decision(outcome=outcome, because=because, breakdown=f"{rupees(refund)}: {', '.join(parts)}",
+    if len(parts) == 1:
+        breakdown = f"{rupees(refund)}, the {'full item price' if goods else 'shipping fee'}"
+    else:
+        breakdown = f"{rupees(refund)}: {', '.join(parts)}"
+    return Decision(outcome=outcome, because=because, breakdown=breakdown,
                     refund=refund, item_refund=goods, restocking_fee=fee, shipping_refund=shipping,
                     cancels_shipment=bool(goods) and order.status in ("processing", "in_transit"))

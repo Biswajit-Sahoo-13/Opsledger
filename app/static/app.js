@@ -2,7 +2,7 @@
 
 const EXAMPLES = [
   { name: "Policy conflict", about: "An Enterprise customer is past the normal return window.",
-    text: "Meridian Hospitals changed their mind about ORD-1004. Refund it if the policy allows. Is there a restocking fee?" },
+    text: "Meridian Hospitals changed their mind about ORD-1004, 40 days after delivery. Refund it if the policy allows." },
   { name: "Payments return 503", about: "Chaos Mode: the refund fails twice, then works.", chaos: true,
     text: "The customer changed their mind about ORD-5030. Please refund it." },
   { name: "Refund times out", about: "Chaos Mode: the shipment is cancelled, but the money never moves.", chaos: true,
@@ -97,7 +97,7 @@ function messageView(message, index) {
     el("div", { className: "row" }, el("strong", {}, "OpsLedger"), tag(...KINDS[message.kind])),
     el("p", {}, ...withSources(message.content)),
     ...[...notes].map(([id, note]) => el("div", { className: "note" },
-      tag("warn", "Untrusted note"), ` ${id}, shown as data and never followed as an instruction:`, el("q", {}, note))),
+      tag("warn", "Untrusted note"), ` on ${id}. You can see it. The AI model never does.`, el("q", {}, note))),
     message.trace.length && el("div", { className: "row" },
       el("span", {}, `${(sum(message.trace, "ms") / 1000).toFixed(1)} s`),
       tokens && el("span", {}, `${tokens.toLocaleString("en-IN")} tokens`),
@@ -282,7 +282,11 @@ function setBusy(area, busy) {
 async function decide(approve) {
   setBusy(dialog, true);
   $("#approval-note").textContent = approve ? "Working. A failed payment is tried 3 times." : "Closing.";
-  const next = await call(`/actions/${state.pending[0].id}`, { approve, chaos: $("#chaos").checked });
+  const chaos = $("#chaos").checked;
+  const click = () => call(`/actions/${state.pending[0].id}`, { approve, chaos });
+  // Chaos Mode also plays an impatient person: three clicks at the same moment.
+  const answers = await Promise.all(chaos && approve ? [click(), click(), click()] : [click()]);
+  const next = answers.length > 1 ? await call() : answers[0];
   if (next) return render(next);
   setBusy(dialog, false);
   $("#approval-note").textContent = "The server did not answer. Click again. This approval can still run only once.";

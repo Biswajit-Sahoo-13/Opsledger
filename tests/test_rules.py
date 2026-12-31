@@ -79,10 +79,10 @@ def test_a_late_fee_refund_does_not_stop_the_shipment(db):
 
 
 @pytest.mark.parametrize("order_id, reason, breakdown", [
-    ("ORD-1001", "no_longer_wanted", "₹2,499.00: ₹2,499.00 for the item"),
+    ("ORD-1001", "no_longer_wanted", "₹2,499.00, the full item price"),
     ("ORD-1002", "no_longer_wanted", "₹4,499.10: ₹4,999.00 for the item, minus the ₹499.90 restocking fee"),
     ("ORD-1018", "no_longer_wanted", "₹2,528.00: ₹2,399.00 for the item, plus the ₹129.00 shipping fee"),
-    ("ORD-1013", "late_shipping_fee", "₹149.00: the ₹149.00 shipping fee"),
+    ("ORD-1013", "late_shipping_fee", "₹149.00, the shipping fee"),
 ])
 def test_breakdown_names_every_amount(db, order_id, reason, breakdown):
     assert rules.decide(load_order(db, order_id), reason).breakdown == breakdown

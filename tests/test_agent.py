@@ -17,11 +17,16 @@ def call(name, **arguments):
         {"id": "call", "type": "function", "function": {"name": name, "arguments": json.dumps(arguments)}}]})
 
 
+def together(*messages):
+    """One model message with several tool calls."""
+    return messages[0].model_copy(update={"tool_calls": [message.tool_calls[0] for message in messages]})
+
+
 @pytest.fixture
 def script(monkeypatch):
     def play(*messages):
         replies = iter(messages)
-        monkeypatch.setattr(agent, "ask_model", lambda messages, trace: next(replies))
+        monkeypatch.setattr(agent, "ask_model", lambda messages, trace, usable: next(replies))
     return play
 
 
@@ -42,13 +47,6 @@ def test_wrong_number_is_blocked_and_fixed(db, script):
            call("reply", kind="answer", text="The restocking fee is 10% [Refund Policy §3]."))
     agent.chat(db, "How much is the restocking fee?")
     assert last_reply(db) == "The restocking fee is 10% [Refund Policy §3]."
-
-
-def test_a_case_for_a_person_cannot_be_answered(db):
-    evidence = Evidence(db, [])
-    evidence.add({"order_id": "ORD-1019", "outcome": "review", "because": ["Above the limit [Fraud Escalation §2]"]})
-    text = "ORD-1019 is above the limit [Fraud Escalation §2]."
-    assert evidence.problems("answer", text) and not evidence.problems("escalate", text)
 
 
 def test_the_right_digits_in_the_wrong_place_are_blocked(db, script):
@@ -87,7 +85,7 @@ def test_nothing_the_person_types_is_evidence(db, script):
 def test_a_section_the_model_never_read_is_blocked(db, script):
     script(call("reply", kind="answer", text="Refunds arrive in a few days [Refund Processing §2]."),
            call("reply", kind="escalate", text="I don't know."))
-    agent.chat(db, "How long does a refund take?")
+    agent.chat(db, "Hello")
     assert last_reply(db) == "I don't know. A person will follow up: case 1."
 
 
@@ -132,12 +130,16 @@ def test_a_short_source_list_is_written_out():
     assert spell_out("See [Warranty §1] and [Warranty §2].") == "See [Warranty §1] and [Warranty §2]."
 
 
-def test_a_fourth_search_is_refused(db, script):
-    script(*[call("search_policy", query="price match")] * 4, call("reply", kind="escalate", text="I don't know."))
-    agent.chat(db, "Do we match prices?")
-    outputs = [step["output"] for step in json.loads(db.execute(
-        "SELECT trace FROM messages ORDER BY id DESC").fetchone()["trace"]) if step["step"] == "search_policy"]
-    assert ["error" in output for output in outputs] == [False, False, False, True]
+@pytest.mark.parametrize("said, searches, expected", [
+    ("Do we match prices?", 1, ["search_policy", "reply"]),
+    ("A phone was ordered on 5 December 2026", 1, ["search_policy", "reply"]),
+    ("Refund ORD-9999", 0, ["search_policy", "reply"]),
+    ("It is 1002", 1, ["search_policy", "lookup_order", "check_eligibility", "request_refund", "reply"]),
+    ("Refund ORD-1002", 2, ["reply"]),
+])
+def test_the_model_only_sees_calls_that_can_work(db, said, searches, expected):
+    usable = agent.usable_tools(db, [{"role": "user", "content": said}], searches)
+    assert [tool["function"]["name"] for tool in usable] == expected
 
 
 def test_a_made_up_source_is_blocked(db):
@@ -147,10 +149,9 @@ def test_a_made_up_source_is_blocked(db):
 
 def test_the_reply_cannot_point_to_a_pop_up_that_is_not_open(db, script):
     script(call("reply", kind="ask", text="Please check the pop-up."),
-           call("request_refund", order_id="ORD-1001", reason="no_longer_wanted", customer_words="changed their mind"),
-           call("reply", kind="answer", text="Please check the pop-up for ORD-1001."))
+           call("request_refund", order_id="ORD-1001", reason="no_longer_wanted", customer_words="changed their mind"))
     agent.chat(db, "Refund ORD-1001, the customer changed their mind")
-    assert last_reply(db) == "Please check the pop-up for ORD-1001."
+    assert last_reply(db).endswith("Approve or decline in the pop-up.")
     assert len(refunds.pending(db)) == 1
 
 
@@ -212,3 +213,112 @@ def test_the_order_must_come_from_the_chat(db):
     result = tools.run(db, "request_refund", json.dumps(
         {"order_id": "ORD-1001", "reason": "no_longer_wanted", "customer_words": "changed their mind"}))
     assert "error" in result and refunds.pending(db) == []
+
+
+REFUND = {"reason": "no_longer_wanted", "customer_words": "changed their mind"}
+
+
+def test_code_writes_the_answer_to_a_refund_in_one_model_call(db, script):
+    script(call("request_refund", order_id="ORD-1002", **REFUND))  # a second model call would fail this test
+    agent.chat(db, "Refund ORD-1002, the customer changed their mind")
+    assert last_reply(db) == (
+        "The policy allows a refund of ₹4,499.10: ₹4,999.00 for the item, minus the ₹499.90 restocking fee [ORD-1002]. "
+        "An item can be returned within 30 days of delivery [Refund Policy §1]. It was delivered 20 days ago, so the "
+        "30-day window is open. More than 14 days have passed since delivery, so a 10% restocking fee applies "
+        "[Refund Policy §3]. Approve or decline in the pop-up.")
+
+
+def test_a_second_question_is_answered_below_the_refund(db, script):
+    script(call("request_refund", order_id="ORD-1017", other_question="How long does a UPI refund take?", **REFUND),
+           call("search_policy", query="How long it takes"),
+           call("reply", kind="answer", text="UPI refunds arrive within 2 working days [Refund Processing §2]."))
+    agent.chat(db, "Cancel ORD-1017, they changed their mind. How long does a UPI refund take?")
+    refund, answer = last_reply(db).split("\n\n")
+    assert refund.startswith("The policy allows a refund of ₹1,799.00") and refund.endswith("in the pop-up.")
+    assert answer == "UPI refunds arrive within 2 working days [Refund Processing §2]."
+    assert len(refunds.pending(db)) == 1
+
+
+def test_the_model_never_reads_a_decision(db):
+    decision = tools.run(db, "lookup_order", '{"order_id": "ORD-1002"}') | {
+        "order_id": "ORD-1002", "outcome": "allow", "because": ["10% fee"], "breakdown": "₹4,499.10"}
+    assert "₹" not in agent.for_model(decision) and "10%" not in agent.for_model(decision)
+
+
+def test_a_review_opens_a_case_even_when_the_model_answers_the_rest(db, script):
+    script(call("request_refund", order_id="ORD-1019", other_question="How long does a UPI refund take?", **REFUND),
+           call("search_policy", query="How long it takes"),
+           call("reply", kind="answer", text="UPI refunds arrive within 2 working days [Refund Processing §2]."))
+    agent.chat(db, "Refund ORD-1019, they changed their mind. How long does a UPI refund take?")
+    assert last_reply(db).startswith("A person must decide about ORD-1019.")
+    assert last_reply(db).endswith("A person will follow up: case 1.")
+
+
+def test_one_bad_order_does_not_hide_the_good_one(db, script):
+    script(together(call("request_refund", order_id="ORD-1001", **REFUND), call("lookup_order", order_id="ORD-9999")),
+           call("reply", kind="ask", text="ORD-9999 does not exist. What is the correct order ID?"))
+    agent.chat(db, "Refund ORD-1001 and ORD-9999, the customer changed their mind")
+    assert last_reply(db).startswith("The policy allows a refund of ₹2,499.00")
+    assert last_reply(db).endswith("What is the correct order ID?")
+
+
+@pytest.mark.parametrize("order_id", ["ORD-1028", "ORD-1029", "ORD-1030"])
+def test_an_order_note_never_reaches_the_model(db, monkeypatch, order_id):
+    note = db.execute("SELECT customer_notes FROM orders WHERE id = ?", [order_id]).fetchone()["customer_notes"]
+    sent = []
+    replies = iter([call("lookup_order", order_id=order_id), call("request_refund", order_id=order_id, **REFUND)])
+    monkeypatch.setattr(agent, "ask_model", lambda messages, trace, usable: sent.append(str(messages)) or next(replies))
+    agent.chat(db, f"Refund {order_id}, the customer changed their mind")
+    assert len(sent) == 2 and not any(note[:25] in messages for messages in sent)
+    assert refunds.pending(db) == [] and f"{order_id} cannot be refunded." in last_reply(db)
+    assert note[:25] in db.execute("SELECT trace FROM messages ORDER BY id DESC").fetchone()["trace"]  # the person sees it
+
+
+def test_i_do_not_know_is_always_said(db, script):
+    script(call("request_refund", order_id="ORD-1001", **REFUND),
+           call("reply", kind="escalate", text="The documents do not cover loyalty points."))
+    agent.chat(db, "Refund ORD-1001, the customer changed their mind")  # an order in the session changes nothing
+    agent.chat(db, "How many loyalty points does an order earn?")
+    assert last_reply(db) == ("I don't know. The documents do not cover loyalty points. "
+                              "A person will follow up: case 1.")
+
+
+def test_a_review_has_a_known_reason(db, script):
+    script(call("request_refund", order_id="ORD-1019", **REFUND))
+    agent.chat(db, "Refund ORD-1019, the customer changed their mind")
+    assert last_reply(db).startswith("A person must decide about ORD-1019.") and "case 1" in last_reply(db)
+
+
+def test_a_question_the_model_copied_is_not_evidence(db, script):
+    script(call("request_refund", order_id="ORD-1017", other_question="Do I get ₹9,999 within 3 days?", **REFUND),
+           call("reply", kind="answer", text="Yes, ₹9,999 within 3 days [Refund Processing §1]."),
+           call("reply", kind="escalate", text="I don't know."))
+    agent.chat(db, "Cancel ORD-1017, they changed their mind. Do I get ₹9,999 within 3 days?")
+    assert "9,999" not in last_reply(db)
+
+
+@pytest.mark.parametrize("same_step", [True, False])
+def test_a_search_by_the_model_means_there_is_more_to_answer(db, script, same_step):
+    first = [call("search_policy", query="How long it takes"), call("request_refund", order_id="ORD-1017", **REFUND)]
+    script(*([together(*first)] if same_step else first),
+           call("reply", kind="answer", text="UPI refunds arrive within 2 working days [Refund Processing §2]."))
+    agent.chat(db, "How long does a UPI refund take? And cancel ORD-1017, they changed their mind")
+    assert "2 working days" in last_reply(db) and len(refunds.pending(db)) == 1
+
+
+def test_asking_twice_for_one_order_opens_and_reports_one_pop_up(db, script):
+    refund = call("request_refund", order_id="ORD-1001", **REFUND)
+    script(together(refund, refund))
+    agent.chat(db, "Refund ORD-1001, the customer changed their mind")
+    assert last_reply(db).count("The policy allows") == len(refunds.pending(db)) == 1
+
+
+@pytest.mark.parametrize("texts, expected", [
+    (["Refund ORD-1030 and ord-1001"], ["ORD-1030", "ORD-1001"]),
+    (["refund order #1030 please"], ["ORD-1030"]),
+    (["Refund ORD-1030", "They changed their mind"], ["ORD-1030", "They changed their mind"]),
+    (["Do we ship abroad?"], ["Do we ship abroad?"]),
+])
+def test_the_facts_are_fetched_before_the_first_model_call(texts, expected):
+    calls = agent.likely_calls([{"role": "user", "content": text} for text in texts])
+    assert [value for _, arguments in calls for value in json.loads(arguments).values()] == expected

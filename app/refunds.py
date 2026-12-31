@@ -61,6 +61,8 @@ def approve(db, action_id, chaos=False):
             "(SELECT 1 FROM actions other WHERE other.order_id = actions.order_id AND other.status = 'running') "
             "RETURNING *", [action_id]).fetchall()
     if not started:
+        with db:
+            db.execute("UPDATE actions SET repeats = repeats + 1 WHERE id = ? AND status = 'running'", [action_id])
         return
 
     [action] = started
@@ -84,8 +86,12 @@ def settle(db, action, trace=()):
     """Finish an action from what the ledger says. Works after success, failure or a crash."""
     order_id, amount = action["order_id"], rules.rupees(action["amount"])
     if db.execute("SELECT 1 FROM refunds WHERE idempotency_key = ?", [action["id"]]).fetchone():
-        stopped = " The shipment is cancelled." if load_order(db, order_id).status == "cancelled" else ""
-        close(db, action, "done", f"Refunded {amount} for {order_id}.{stopped}", trace)
+        text = f"Refunded {amount} for {order_id}."
+        if load_order(db, order_id).status == "cancelled":
+            text += " The shipment is cancelled."
+        if repeats := db.execute("SELECT repeats FROM actions WHERE id = ?", [action["id"]]).fetchone()["repeats"]:
+            text += f" {repeats} extra click{'s' if repeats > 1 else ''} changed nothing."
+        close(db, action, "done", text, trace)
         return
     with db:
         restarted = db.execute("UPDATE shipments SET status = ? WHERE order_id = ? AND status = 'cancelled'",

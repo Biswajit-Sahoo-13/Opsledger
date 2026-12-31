@@ -18,14 +18,14 @@ class Args(BaseModel):
 
 
 class SearchPolicy(Args):
-    """Find policy sections. Use it for every question about rules, fees, windows, times or methods."""
+    """Find policy sections that the records do not show yet, about rules, fees, windows, times or methods."""
 
     query: str = Field(min_length=3, max_length=200,
                        description=f"Use the words of the headings that fit: {policy.HEADINGS}")
 
 
 class LookupOrder(Args):
-    """Read one order: customer, item, dates, shipment and past refund."""
+    """Read an order that the records do not show yet: customer, item, dates, shipment and past refund."""
 
     order_id: str = Field(pattern=r"^ORD-\d{4}$")
 
@@ -40,6 +40,8 @@ class CheckEligibility(LookupOrder):
         "late_shipping_fee: the order is late and the customer wants only the shipping fee back"))
     customer_words: str = Field(pattern=r"\w", max_length=300,
                                 description="The words from the chat that give this reason, copied exactly")
+    other_question: str = Field(default="", description=(
+        "Anything else the message asks that a refund decision does not answer. Usually empty"))
 
 
 class RequestRefund(CheckEligibility):
@@ -89,7 +91,8 @@ def run(db, name, arguments):
     else:
         decision = refunds.request(db, order.id, args.reason, args.customer_words)
         pop_up = "open, waiting for a click" if decision.outcome == "allow" else "not opened"
-    return {"order_id": order.id, "pop_up": pop_up, **decision.model_dump(include={"outcome", "because", "breakdown"})}
+    return {"order_id": order.id, "pop_up": pop_up, "other_question": args.other_question.strip(),
+            **decision.model_dump(include={"outcome", "because", "breakdown"})}
 
 
 def not_from_chat(db, args):

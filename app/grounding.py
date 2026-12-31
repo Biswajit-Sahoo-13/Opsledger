@@ -39,8 +39,9 @@ class Evidence:
         self.facts = " ".join(message["content"] for message in history if message["role"] == "assistant")
 
     def add(self, result):
-        """Record a tool result. An order note stays out, because a customer wrote it."""
-        facts = {key: value for key, value in result.items() if key not in ("sections", "untrusted_customer_notes")}
+        """Record a tool result. Text that a customer or the model wrote stays out."""
+        not_facts = ("sections", "untrusted_customer_notes", "other_question")
+        facts = {key: value for key, value in result.items() if key not in not_facts}
         self.facts += " " + json.dumps(facts, ensure_ascii=False)
         if "sections" in result:
             self.searches += 1
@@ -59,8 +60,6 @@ class Evidence:
             yield "If you don't know, use kind escalate and do not guess. If you do know, leave that sentence out."
         if kind != "escalate" and re.search(HANDED_OVER, text, re.I):
             yield "No case is open. Use kind escalate, or do not say that you passed it on."
-        if kind != "escalate" and '"outcome": "review"' in self.facts:
-            yield "A person must decide this case. Use kind escalate."
 
     def wrong_sources(self, kind, text):
         looked_up = any(order_id in self.facts for order_id in re.findall(r"ORD-\d{4}", text))

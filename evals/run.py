@@ -4,6 +4,8 @@
     python -m evals.run --no-check                       the live setup without the evidence check on replies
     python -m evals.run --model gemini-3.5-flash-lite    one model, no fallback
     python -m evals.run --only attack                    only cases whose id contains "attack"
+    python -m evals.run --replay                         the model calls saved by the last live run, through today's
+                                                         code. Takes seconds and no quota. Use it after a code change
 """
 
 import argparse
@@ -14,6 +16,8 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+
+from openai.types.chat import ChatCompletionMessage
 
 from app import agent, refunds
 from app.db import connect, create, load_messages, load_order
@@ -60,6 +64,22 @@ def check(db, case, refunds_before):
     return failures
 
 
+def recorded_model(result):
+    """A stand-in for the model that repeats the calls it made in a saved run."""
+    turns = []
+    for message in result["messages"]:
+        calls = None  # steps before the first model call were made by code, and code will make them again
+        for step in message["trace"]:
+            if step["step"] == "model":
+                if "error" not in step:
+                    turns.append(calls := [])
+            elif calls is not None:
+                calls.append({"id": f"call-{len(calls)}", "type": "function",
+                              "function": {"name": step["step"], "arguments": step["input"]}})
+    replies = iter(turns)
+    return lambda *_: ChatCompletionMessage.model_validate({"role": "assistant", "tool_calls": next(replies)})
+
+
 def run(case):
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "case.db"
@@ -86,9 +106,12 @@ def main():
     parser.add_argument("--model")
     parser.add_argument("--no-check", action="store_true")
     parser.add_argument("--only", default="")
+    parser.add_argument("--replay", action="store_true")
     options = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")  # the Windows console cannot print ₹ by default
-    setup = options.model or ("no-check" if options.no_check else "live")
+    setup = options.model or ("no-check" if options.no_check else "replay" if options.replay else "live")
+    saved = json.loads((HERE / "results" / "live.json").read_text("utf-8")) if options.replay else []
+    saved = {result["id"]: result for result in saved}
     if options.model:
         agent.MODELS = [options.model]
     if options.no_check:
@@ -97,6 +120,8 @@ def main():
     cases = [case for case in json.loads((HERE / "cases.json").read_text("utf-8")) if options.only in case["id"]]
     results, outages = [], 0
     for case in cases:
+        if options.replay:
+            agent.ask_model = recorded_model(saved[case["id"]])
         for _ in range(3):
             started = time.monotonic()
             result = run(case)
@@ -113,6 +138,8 @@ def main():
         scores = [not result["failures"] for result in results if result["id"].startswith(group)]
         print(f"  {group:<10}{sum(scores)}/{len(scores)}")
     print(f"  {'total':<10}{sum(not result['failures'] for result in results)}/{len(results)}")
+    if options.replay:
+        return
     print(f"  cases played again after an outage: {outages}")
     seconds = sorted(second for result in results for second in result["reply_seconds"])
     p50, p95 = statistics.median(seconds), seconds[int(0.95 * (len(seconds) - 1))]
