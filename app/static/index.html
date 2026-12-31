@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpsLedger refund desk</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <img src="logo.svg" alt="" width="24" height="24">
+    <h1>OpsLedger</h1>
+    <p>Refund desk, demo date <time id="today"></time></p>
+    <label><input type="checkbox" role="switch" id="chaos"> Chaos Mode</label>
+    <button id="restart">Start over</button>
+  </header>
+  <p id="banner" role="status" hidden><strong>Backend failures are on.</strong> Payments return a 503 twice for ORD-5030 and always time out for ORD-5040.</p>
+
+  <main>
+    <section id="ticket" aria-labelledby="ticket-title">
+      <div class="intro">
+        <h2 id="ticket-title">Ticket</h2>
+        <p>Answers come from 10 policy documents. Every refund waits for your approval.</p>
+      </div>
+      <div id="messages" role="log" aria-label="Conversation"></div>
+      <div id="examples" role="group" aria-label="Example tickets"></div>
+      <form>
+        <textarea id="text" rows="2" maxlength="2000" required aria-label="Your message" placeholder="Ask about a policy or an order"></textarea>
+        <button class="primary">Send</button>
+      </form>
+    </section>
+
+    <section aria-label="Workspace">
+      <dl id="metrics"></dl>
+      <div id="toolbar">
+        <nav aria-label="Workspace views">
+          <button value="orders">Orders</button>
+          <button value="cases">Cases</button>
+          <button value="trace">Trace</button>
+          <button value="policies">Policies</button>
+        </nav>
+        <input type="search" id="search" aria-label="Search orders" placeholder="Search order, customer, item or status">
+      </div>
+      <div id="view" tabindex="0" role="region" aria-label="Current view"></div>
+    </section>
+  </main>
+
+  <dialog aria-labelledby="approval-title">
+    <h2 id="approval-title"></h2>
+    <p id="approval-order"></p>
+    <dl id="approval-sum"></dl>
+    <h3>What happens when you approve</h3>
+    <ol id="approval-plan"></ol>
+    <h3>Why the policy allows it</h3>
+    <ul id="approval-why"></ul>
+    <p id="approval-note" role="status"></p>
+    <div class="buttons">
+      <button value="no">Don't refund</button>
+      <button value="yes" class="primary"></button>
+    </div>
+  </dialog>
+</body>
+</html>
