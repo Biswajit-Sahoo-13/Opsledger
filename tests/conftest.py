@@ -5,7 +5,6 @@ import pytest
 
 os.environ.setdefault("LLM_API_KEY", "not-used-in-tests")
 os.environ.setdefault("LLM_BASE_URL", "http://localhost")
-os.environ.setdefault("LLM_MODELS", "fake-model")
 
 from app import refunds  # noqa: E402
 from app.db import connect, create  # noqa: E402

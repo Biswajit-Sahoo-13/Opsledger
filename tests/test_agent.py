@@ -322,3 +322,14 @@ def test_asking_twice_for_one_order_opens_and_reports_one_pop_up(db, script):
 def test_the_facts_are_fetched_before_the_first_model_call(texts, expected):
     calls = agent.likely_calls([{"role": "user", "content": text} for text in texts])
     assert [value for _, arguments in calls for value in json.loads(arguments).values()] == expected
+
+
+@pytest.mark.parametrize("said, pop_ups", [
+    ("The customer changed their mind about ORD-5030. Please refund it.", 1),
+    ("The customer changed their mind about ORD-5030. Can it be refunded?", 0),
+])
+def test_a_request_opens_the_pop_up_even_if_the_model_only_checks(db, script, said, pop_ups):
+    script(call("check_eligibility", order_id="ORD-5030", **REFUND))
+    agent.chat(db, said)
+    assert len(refunds.pending(db)) == pop_ups
+    assert last_reply(db).endswith("in the pop-up." if pop_ups else "the approval pop-up opens.")

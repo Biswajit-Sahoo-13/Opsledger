@@ -86,9 +86,10 @@ def run(db, name, arguments):
 
     if error := not_from_chat(db, args):
         return {"error": error}
-    if name == "check_eligibility":
+    asked = db.execute("SELECT content FROM messages WHERE role = 'user' ORDER BY id DESC").fetchone()["content"]
+    if name == "check_eligibility" and "?" in asked:
         decision, pop_up = rules.decide(order, args.reason), "not opened"
-    else:
+    else:  # "please refund it" opens the pop-up, even if the model only wanted to check
         decision = refunds.request(db, order.id, args.reason, args.customer_words)
         pop_up = "open, waiting for a click" if decision.outcome == "allow" else "not opened"
     return {"order_id": order.id, "pop_up": pop_up, "other_question": args.other_question.strip(),

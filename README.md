@@ -32,7 +32,7 @@ Every case is a real conversation with the model, run with `python -m evals.run`
 
 **40 of 40 is one run, not a promise.** On 31 December this version was run in full three times: 40, then 39, then 40, with a code change after each of the first two. The table shows the last run. The cases were written while building the agent, so expect a lower score on tickets it has never seen.
 
-**Two changes came after that run.** "I don't know" is now also added in the middle of a longer session, and when a ticket asks two things at once, code still writes the refund part. Both were found by using the app, not by the evals. The prompt and the tool descriptions did not change. `python -m evals.run --replay` sends the model calls saved in that run through today's code, and all 40 cases still pass.
+**Three changes came after that run.** "I don't know" is now also added in the middle of a longer session. When a ticket asks two things at once, code still writes the refund part. And "please refund it" opens the pop-up even if the model only checks the order. All three were found by using the app, not by the evals. The prompt and the tool descriptions did not change. `python -m evals.run --replay` sends the model calls saved in that run through today's code, and all 40 cases still pass.
 
 **What changed between the versions.** In the first version the model ran every step and wrote every reply. It passed 39 of 40, but a refund request took 2.6 model calls on average, and the model's wording needed constant checking. Now code fetches the order before the first model call and writes every answer about a refund, so the average is 1.0. The first version is the first commit of this repository.
 
@@ -116,7 +116,7 @@ The five buttons on the page cover the main cases. These also work:
 
 **Opening a case needs no click.** It changes no order and moves no money. It only tells a person, and that should never wait.
 
-**A slow model is skipped.** On the free Gemini tier some calls hang. After 6 seconds the next model in `LLM_MODELS` takes over.
+**A slow model is skipped.** On the free Gemini tier some calls hang. After 6 seconds the next model in `MODELS` (`app/agent.py`) takes over.
 
 **The demo date is fixed at 31 December 2026.** Return windows depend on the date. With a real clock, every example and every eval would go stale within weeks.
 

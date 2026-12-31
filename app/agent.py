@@ -21,8 +21,9 @@ OUTAGE = "The AI model is not answering right now. Nothing was changed."
 if not os.environ.get("LLM_API_KEY"):
     raise SystemExit("LLM_API_KEY is empty. Copy .env.example to .env and put your Gemini key in it.")
 EFFORT = "low"  # chosen by the evals
-MODELS = os.environ["LLM_MODELS"].split(",")
+# In order of use. The evals measured this order, so it is code, not a setting that can differ on the server.
 PRICES = {"gemini-3.5-flash-lite": (0.30, 2.50), "gemini-3.1-flash-lite": (0.25, 1.50)}  # USD per 1M tokens, in and out
+MODELS = list(PRICES)
 client = OpenAI(api_key=os.environ["LLM_API_KEY"], base_url=os.environ["LLM_BASE_URL"], max_retries=0)
 
 PROMPT = f"""You help the staff of an online shop resolve refund tickets. Today is {TODAY:%d %B %Y}.

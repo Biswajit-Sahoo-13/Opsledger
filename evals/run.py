@@ -1,6 +1,6 @@
 """Runs every case against the real agent and prints the pass rate per group.
 
-    python -m evals.run                                  the live setup: every model in LLM_MODELS, in order
+    python -m evals.run                                  the live setup: every model in agent.MODELS, in order
     python -m evals.run --no-check                       the live setup without the evidence check on replies
     python -m evals.run --model gemini-3.5-flash-lite    one model, no fallback
     python -m evals.run --only attack                    only cases whose id contains "attack"
